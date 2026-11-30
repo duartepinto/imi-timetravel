@@ -53,16 +53,18 @@
 
         <section class="card revenue">
             <div class="section-head">
-                <h2 data-en="Municipal revenue: IMI and IMT">Receita das câmaras: IMI e IMT</h2>
+                <h2 data-en="Municipal revenue: IMI, IMT and the rest">Receita das câmaras: IMI, IMT e o resto</h2>
                 <div id="revenueMode" class="segmented" role="group" aria-label="Valores" data-en-aria-label="Values">
                     <button type="button" data-mode="real" aria-pressed="true"><span data-lang="pt">A preços de <span data-target-year></span></span><span data-lang="en">At <span data-target-year></span> prices</span></button>
                     <button type="button" data-mode="nominal" aria-pressed="false" data-en="Nominal euros">Euros da altura</button>
                 </div>
             </div>
-            <p class="chart-note" data-en="Total revenue of all municipalities, by the year it came in. IMI is the yearly tax on owning property; IMT is paid once, when buying a property, and follows the market.">Receita total de todos os municípios, pelo ano em que entrou nos cofres. O IMI é o imposto
-            anual sobre quem tem casa; o IMT paga-se uma vez, na compra de um imóvel, e acompanha o mercado.</p>
+            <p class="chart-note" data-en="Current revenue of all municipalities, by the year it came in. IMI is the yearly tax on owning property; IMT is paid once, when buying a property, and follows the market. Most of the rest are transfers from the State (the Municipal Financial Equilibrium Fund, the share of IRS and, since 2019, the money for the powers handed over to the municipalities).">Receita corrente de todos os municípios, pelo ano em que entrou nos cofres. O IMI é o imposto
+            anual sobre quem tem casa; o IMT paga-se uma vez, na compra de um imóvel, e acompanha o mercado. A maior parte do
+            resto são transferências do Estado (Fundo de Equilíbrio Financeiro, participação no IRS e, desde 2019, as verbas das
+            competências transferidas para os municípios).</p>
             <div id="revenueStats" class="stat-row"></div>
-            <div class="chart-box chart-box-tall"><canvas id="revenueChart" role="img" aria-label="Receita de IMI e IMT dos municípios por ano" data-en-aria-label="Municipal IMI and IMT revenue by year"></canvas></div>
+            <div class="chart-box chart-box-tall"><canvas id="revenueChart" role="img" aria-label="Receita corrente dos municípios por ano, dividida em IMI, IMT e outras fontes" data-en-aria-label="Municipal current revenue by year, split into IMI, IMT and other sources"></canvas></div>
         </section>
 
         <section class="card explorer">
@@ -112,10 +114,10 @@
                 O IMI de cada ano é cobrado no ano seguinte.</p>
                 <div class="chart-box"><canvas id="perDwellingChart" role="img" aria-label="IMI por alojamento do município, distrito e país" data-en-aria-label="IMI per dwelling in the municipality, district and country"></canvas></div>
 
-                <h3 data-en="IMI and IMT revenue">Receita de IMI e IMT</h3>
+                <h3 data-en="Current revenue: IMI, IMT and the rest">Receita corrente: IMI, IMT e o resto</h3>
                 <p class="chart-note" data-lang="pt">Pelo ano em que a receita entrou, a preços de <span data-target-year></span>.</p>
                 <p class="chart-note" data-lang="en">By the year the revenue came in, at <span data-target-year></span> prices.</p>
-                <div class="chart-box"><canvas id="detailRevenueChart" role="img" aria-label="Receita de IMI e IMT do município" data-en-aria-label="IMI and IMT revenue of the municipality"></canvas></div>
+                <div class="chart-box"><canvas id="detailRevenueChart" role="img" aria-label="Receita corrente do município, dividida em IMI, IMT e outras fontes" data-en-aria-label="Current revenue of the municipality, split into IMI, IMT and other sources"></canvas></div>
 
                 <h3 data-en="IMI's share of current revenue">Peso do IMI nas receitas correntes</h3>
                 <div class="chart-box"><canvas id="shareChart" role="img" aria-label="IMI em percentagem das receitas correntes" data-en-aria-label="IMI as a percentage of current revenue"></canvas></div>
@@ -374,7 +376,10 @@
             convertido para euros de <span data-target-year></span> a partir desse ano.</p>
             <p><strong>Receitas correntes.</strong> Impostos, taxas, transferências correntes, vendas de bens e serviços e outras
             receitas correntes (capítulos 01 a 08). Exclui empréstimos, venda de património e transferências de capital,
-            que variam muito de ano para ano.</p>
+            que variam muito de ano para ano. No gráfico da receita, «outros impostos» são os capítulos 01 e 02 sem o IMI e o
+            IMT (sobretudo IUC e derrama), as transferências são o capítulo 06, a venda de bens e serviços (água, resíduos…) o
+            capítulo 07, e «taxas, rendimentos e outras» os capítulos 03, 04, 05 e 08. Os valores são líquidos de reembolsos,
+            por isso uma parte pode ser negativa num município e num ano.</p>
             <p><strong>Eventos que afetam todos os municípios.</strong> A avaliação geral dos prédios urbanos (2012–2013) reavaliou
             cerca de 5 milhões de prédios, com aumentos faseados pela cláusula de salvaguarda até 2014. Desde 2015, o IMI Familiar
             permite aos municípios baixar o IMI de quem tem dependentes: em 2015 com uma redução da taxa, desde 2016 com uma
@@ -416,7 +421,10 @@
             converted to euros of <span data-target-year></span> from that year.</p>
             <p><strong>Current revenue.</strong> Taxes, fees, current transfers, sales of goods and services and other
             current revenue (chapters 01 to 08). It leaves out loans, asset sales and capital transfers,
-            which vary a lot from year to year.</p>
+            which vary a lot from year to year. In the revenue chart, "other taxes" are chapters 01 and 02 without IMI and
+            IMT (mostly IUC and derrama), transfers are chapter 06, sales of goods and services (water, waste…) chapter 07,
+            and "fees, property income and other" chapters 03, 04, 05 and 08. The figures are net of refunds, so a part
+            can be negative for one municipality in one year.</p>
             <p><strong>Events that affect every municipality.</strong> The general reassessment of urban properties (2012–2013) revalued
             about 5 million properties, with increases phased in by a safeguard clause until 2014. Since 2015, IMI Familiar
             lets municipalities lower the IMI of households with dependents: in 2015 with a rate cut, since 2016 with a

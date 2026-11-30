@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build data/municipalities.json: IMI revenue and current revenue (receitas
-correntes) per municipality from the DGAL's contas de gerência, plus the INE
+correntes, split into taxes, transfers and sales) per municipality from the DGAL's contas de gerência, plus the INE
 dwelling stock.
 
     pip install -r scripts/requirements.txt
@@ -108,9 +108,22 @@ def parse_split(year):
     name_col = find_col(fiscal, r'Munic[ií]pio')
     imi = rows(fiscal, name_col, find_col(fiscal, r'01\.02\.02\s*IMI'))
     imt = rows(fiscal, name_col, find_col(fiscal, r'01\.02\.04\s*IMT'))
-    cur = rows(current, find_col(current, r'Munic[ií]pio'), find_col(current, r'TOTAL\s+RECEITAS\s+CORRENTES'))
-    cur = {norm(n): v for n, v in cur.items()}
-    return {n: {'imi': v, 'imt': imt.get(n), 'current': cur.get(norm(n))} for n, v in imi.items()}
+    cur_name = find_col(current, r'Munic[ií]pio')
+    column = lambda pattern: {norm(n): v for n, v in rows(current, cur_name, find_col(current, pattern)).items()}
+    cur = column(r'TOTAL\s+RECEITAS\s+CORRENTES')
+    direct, indirect = column(r'Impostos\s+dire'), column(r'Impostos\s+indire')
+    # The chapter 06 total has no code of its own in every edition (just
+    # "TOTAL"); it is always the column just before chapter 07.
+    sales_col = find_col(current, r'Venda\s+de\s+bens')
+    sales = {norm(n): v for n, v in rows(current, cur_name, sales_col).items()}
+    transfers = {norm(n): v for n, v in rows(current, cur_name, sales_col - 1).items()}
+    out = {}
+    for n, v in imi.items():
+        k = norm(n)
+        out[n] = {'imi': v, 'imt': imt.get(n), 'current': cur.get(k),
+                  'taxes': direct.get(k, 0) + indirect.get(k, 0) if k in direct else None,
+                  'transfers': transfers.get(k), 'sales': sales.get(k)}
+    return out
 
 
 def parse_dorec(year):
@@ -119,6 +132,8 @@ def parse_dorec(year):
     imi_col = next(j for j in range(df.shape[1]) if codes[j] == '0102020000')
     imt_col = next(j for j in range(df.shape[1]) if codes[j] == '0102040000')
     chapters = [j for j in range(df.shape[1]) if isinstance(codes[j], str) and re.fullmatch(r'0[1-8]00000000', codes[j])]
+    chapter = {codes[j][:2]: j for j in chapters}
+    value = lambda i, j: float(df.iat[i, j]) if pd.notna(df.iat[i, j]) else 0.0
     out = {}
     for i in range(15, df.shape[0]):
         name = df.iat[i, 2]
@@ -127,7 +142,10 @@ def parse_dorec(year):
         out[name.strip()] = {
             'imi': float(df.iat[i, imi_col]),
             'imt': float(df.iat[i, imt_col]) if pd.notna(df.iat[i, imt_col]) else 0.0,
-            'current': float(sum(float(df.iat[i, j]) for j in chapters if pd.notna(df.iat[i, j]))),
+            'current': sum(value(i, j) for j in chapters),
+            'taxes': value(i, chapter['01']) + value(i, chapter['02']),
+            'transfers': value(i, chapter['06']),
+            'sales': value(i, chapter['07']),
         }
     return out
 
@@ -177,7 +195,8 @@ def main():
             series[names[name]]['years'][tax_year] = {
                 'imi': round(values['imi'], 2),
                 'imt': round(values['imt'], 2) if values['imt'] is not None else None,
-                'current': round(values['current'], 2) if values['current'] is not None else None,
+                **{k: round(values[k], 2) if values[k] is not None else None
+                   for k in ('current', 'taxes', 'transfers', 'sales')},
             }
         print(cash_year, len(parsed))
 
@@ -196,7 +215,7 @@ def main():
                 series[code]['years'][str(year)]['dwellings'] = {'value': estimate, 'estimate': True}
 
     out = {
-        'note': 'Keyed by IMI tax year N. imi, imt and current are the DGAL cash figures of year N+1 (receita cobrada líquida). IMT is paid at purchase, so imt is the IMT of year N+1 itself.',
+        'note': 'Keyed by IMI tax year N. imi, imt, current, taxes, transfers and sales are the DGAL cash figures of year N+1 (receita cobrada líquida). IMT is paid at purchase, so imt is the IMT of year N+1 itself. current = chapters 01-08; taxes = chapters 01+02 (IMI and IMT included); transfers = chapter 06; sales = chapter 07 (sales of goods and services).',
         'sources': {
             'revenue': {'name': 'DGAL — Contas de Gerência dos Municípios', 'url': DGAL_PAGE,
                         'files': {str(y - 1): (SPLIT[y][0] if y in SPLIT else DOREC[y]) for y in [*SPLIT, *DOREC]}},

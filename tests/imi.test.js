@@ -200,6 +200,25 @@ test('IMI and IMT are plotted and deflated by the year they were received', () =
     close(series[0].imtReal, 55 * (1 + inflation['2023'] / 100) * (1 + inflation['2024'] / 100));
 });
 
+test('the revenue parts add up to current revenue', () => {
+    const series = app.revenueByReceiptYear([
+        { years: { 2022: { imi: 100, imt: 50, taxes: 180, transfers: 400, sales: 70, current: 700 } } },
+        { years: { 2022: { imi: 10, imt: 5, taxes: 20, transfers: 30, sales: 5, current: 60 } } }
+    ], inflation, 2025);
+    const row = series[0];
+    close(row.taxes, 35);
+    close(row.other, 50 + 5);
+    close(row.imi + row.imt + row.taxes + row.transfers + row.sales + row.other, 760);
+    close(row.current, 760);
+    close(row.share, 110 / 760);
+    // the real data: every part present, IMI under a quarter of current revenue
+    const real = app.revenueByReceiptYear(Object.values(municipal.municipalities), inflation, 2025);
+    for (const r of real) {
+        assert.ok(r.current > 0 && r.transfers > r.imi, String(r.year));
+        assert.ok(r.share > 0.1 && r.share < 0.25, String(r.year));
+    }
+});
+
 test('every municipality has IMT next to IMI', () => {
     for (const m of Object.values(municipal.municipalities)) {
         for (const [y, row] of Object.entries(m.years)) assert.ok(row.imt >= 0, `${m.name} ${y}`);

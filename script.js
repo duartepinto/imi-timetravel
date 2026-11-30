@@ -155,7 +155,12 @@ function seriesFromYears(years, inflation, targetYear) {
     });
 }
 
-// IMI and IMT by the year the money reached the municipalities. Both are
+// Current revenue split for the revenue chart: IMI, IMT, the other taxes
+// (chapters 01+02 less IMI and IMT), current transfers (06), sales of goods
+// and services (07) and the rest (fees, property income, other: 03-05, 08).
+const REVENUE_PARTS = ['imi', 'imt', 'taxes', 'transfers', 'sales', 'other'];
+
+// Municipal revenue by the year the money reached the municipalities. It is
 // stored under the IMI tax year N, i.e. received in N+1; IMT is paid at
 // purchase, so N+1 is also its own year. Each value is deflated from N+1.
 function revenueByReceiptYear(municipalities, inflation, targetYear) {
@@ -163,16 +168,32 @@ function revenueByReceiptYear(municipalities, inflation, targetYear) {
     for (const m of municipalities) {
         for (const [taxYear, row] of Object.entries(m.years)) {
             if (!validImi(row.imi) || row.imt == null) continue;
-            const acc = years[taxYear] ||= { imi: 0, imt: 0, count: 0 };
+            const acc = years[taxYear] ||= { imi: 0, imt: 0, taxes: 0, transfers: 0, sales: 0, other: 0, count: 0, complete: true };
             acc.imi += row.imi;
             acc.imt += row.imt;
+            if (row.current == null || row.taxes == null || row.transfers == null || row.sales == null) acc.complete = false;
+            else {
+                acc.taxes += row.taxes - row.imi - row.imt;
+                acc.transfers += row.transfers;
+                acc.sales += row.sales;
+                acc.other += row.current - row.taxes - row.transfers - row.sales;
+            }
             acc.count += 1;
         }
     }
     return Object.keys(years).map(Number).sort((a, b) => a - b).map(taxYear => {
-        const { imi, imt, count } = years[taxYear];
+        const acc = years[taxYear];
         const factor = inflationFactor(inflation, paymentYear(taxYear), targetYear);
-        return { year: paymentYear(taxYear), imi, imt, imiReal: imi * factor, imtReal: imt * factor, count };
+        const row = { year: paymentYear(taxYear), count: acc.count };
+        for (const part of REVENUE_PARTS) {
+            const value = part === 'imi' || part === 'imt' || acc.complete ? acc[part] : null;
+            row[part] = value;
+            row[`${part}Real`] = value == null ? null : value * factor;
+        }
+        row.current = acc.complete ? REVENUE_PARTS.reduce((sum, part) => sum + acc[part], 0) : null;
+        row.currentReal = row.current == null ? null : row.current * factor;
+        row.share = row.current ? acc.imi / row.current : null;
+        return row;
     });
 }
 
@@ -485,6 +506,10 @@ const COLORS = {
     national: '#1baf7a',
     nominal: '#898781',
     imt: '#eb6834',
+    revenueTransfers: '#00a383',
+    revenueSales: '#6a4ce2',
+    revenueTaxes: '#e0a000',
+    revenueOther: '#e37aa8',
     vpt: '#1baf7a',
     rate: '#eb6834',
     prices: '#898781',
@@ -996,23 +1021,50 @@ class App {
     // --- IMI vs IMT ---------------------------------------------------------
 
     revenueChartConfig(series, real) {
-        const imi = series.map(r => real ? r.imiReal : r.imi);
-        const imt = series.map(r => real ? r.imtReal : r.imt);
+        const value = (r, part) => real ? r[`${part}Real`] : r[part];
         const suffix = real ? tr(`, a preços de ${this.targetYear}`, `, at ${this.targetYear} prices`) : tr(', em euros da altura', ', in euros of the time');
+        // IMI is the thickest line, drawn on top and shaded down to zero; the
+        // other sources are thin lines, each in its own colour.
+        const parts = [
+            ['imi', `IMI${suffix}`, COLORS.real, { width: 4.5 }],
+            ['imt', 'IMT', COLORS.imt, { width: 2.5 }],
+            ['transfers', tr('Transferências do Estado e outras', 'Transfers from the State and others'), COLORS.revenueTransfers, { width: 1.5 }],
+            ['sales', tr('Venda de bens e serviços', 'Sales of goods and services'), COLORS.revenueSales, { width: 1.5 }],
+            ['taxes', tr('Outros impostos (IUC, derrama…)', 'Other taxes (IUC, derrama…)'), COLORS.revenueTaxes, { width: 1.5 }],
+            ['other', tr('Taxas, rendimentos e outras', 'Fees, property income and other'), COLORS.revenueOther, { width: 1.5 }]
+        ];
+        const options = chartOptions({
+            y: { min: 0, ticks: { callback: v => fmt.money(v) } },
+            tooltip: ctx => `${ctx.dataset.label}: ${fmt.money(ctx.parsed.y)}`,
+            title: year => tr(`Receita de ${year}`, `Revenue in ${year}`)
+        });
+        // The legend takes its sample from the point style; IMI's points have a
+        // white ring, so draw its sample from the line instead.
+        options.plugins.legend.labels.generateLabels = chart =>
+            Chart.defaults.plugins.legend.labels.generateLabels(chart).map(item => {
+                const ds = chart.data.datasets[item.datasetIndex];
+                return { ...item, strokeStyle: ds.borderColor, lineWidth: ds.borderWidth };
+            });
+        options.plugins.tooltip.callbacks.footer = items => {
+            const row = series[items[0].dataIndex];
+            if (row.current == null) return '';
+            return tr(`IMI: ${fmt.pct(row.share)} da receita corrente (${fmt.money(value(row, 'current'))})`,
+                `IMI: ${fmt.pct(row.share)} of current revenue (${fmt.money(value(row, 'current'))})`);
+        };
         return {
             type: 'line',
             data: {
                 labels: series.map(r => String(r.year)),
-                datasets: [
-                    lineDataset(`IMI${suffix}`, imi, COLORS.real, { width: 2.5 }),
-                    lineDataset(`IMT${suffix}`, imt, COLORS.imt, { width: 2.5 })
-                ]
+                // Values at the line ends only for IMI and IMT; the other lines sit
+                // too close together for theirs (they are in the tooltip).
+                datasets: parts.map(([part, label, color, style], i) => ({
+                    ...lineDataset(label, series.map(r => value(r, part)), color, style),
+                    order: i === 0 ? 0 : 1,
+                    endLabel: i < 2,
+                    ...(i === 0 ? { fill: 'origin', backgroundColor: 'rgba(42, 120, 214, 0.14)', pointRadius: 3.5, pointBackgroundColor: color, pointBorderColor: '#fff', pointBorderWidth: 1.5 } : {})
+                }))
             },
-            options: chartOptions({
-                y: { min: 0, ticks: { callback: v => fmt.money(v) } },
-                tooltip: ctx => `${ctx.dataset.label}: ${fmt.money(ctx.parsed.y)}`,
-                title: year => tr(`Receita de ${year}`, `Revenue in ${year}`)
-            }),
+            options,
             plugins: [endLabels(v => fmt.money(v))]
         };
     }
@@ -1030,10 +1082,13 @@ class App {
                 <span class="stat-note">real (${fmt.signedPct(change(first.imi, last.imi))} nominal)</span></div>
             <div class="stat"><span class="stat-label">IMT, ${first.year} → ${last.year}</span>
                 <span class="stat-value">${fmt.signedPct(change(first.imtReal, last.imtReal))}</span>
-                <span class="stat-note">real (${fmt.signedPct(change(first.imt, last.imt))} nominal)</span></div>
-            <div class="stat"><span class="stat-label">${tr(`Receita de ${last.year}`, `Revenue in ${last.year}`)}${real ? '' : tr(', euros da altura', ', euros of the time')}</span>
-                <span class="stat-value">${fmt.money(real ? last.imtReal : last.imt)} <small>IMT</small></span>
-                <span class="stat-note">${fmt.money(real ? last.imiReal : last.imi)} ${tr('de IMI', 'of IMI')}${overtook ? tr(` · o IMT passou o IMI em ${overtook.year}`, ` · IMT overtook IMI in ${overtook.year}`) : ''}</span></div>`;
+                <span class="stat-note">real (${fmt.signedPct(change(first.imt, last.imt))} nominal)${overtook ? tr(` · passou o IMI em ${overtook.year}`, ` · overtook IMI in ${overtook.year}`) : ''}</span></div>
+            <div class="stat"><span class="stat-label">${tr('Resto da receita corrente', 'Rest of current revenue')}, ${first.year} → ${last.year}</span>
+                <span class="stat-value">${fmt.signedPct(change(first.currentReal - first.imiReal, last.currentReal - last.imiReal))}</span>
+                <span class="stat-note">real (${fmt.signedPct(change(first.current - first.imi, last.current - last.imi))} nominal)</span></div>
+            <div class="stat"><span class="stat-label">${tr('Peso do IMI na receita corrente', 'IMI as a share of current revenue')}</span>
+                <span class="stat-value">${fmt.pct(last.share)}</span>
+                <span class="stat-note">${tr(`em ${last.year}, contra ${fmt.pct(first.share)} em ${first.year}`, `in ${last.year}, against ${fmt.pct(first.share)} in ${first.year}`)} · ${fmt.money(real ? last.imiReal : last.imi)} ${tr('de', 'of')} ${fmt.money(real ? last.currentReal : last.current)}</span></div>`;
         this.replaceChart('revenue', el('revenueChart'), this.revenueChartConfig(series, real));
         for (const button of document.querySelectorAll('#revenueMode button')) {
             button.setAttribute('aria-pressed', String(button.dataset.mode === this.revenueMode));
@@ -1692,7 +1747,7 @@ function endLabels(format) {
             const placed = [];
             chart.data.datasets.forEach((ds, i) => {
                 const meta = chart.getDatasetMeta(i);
-                if (meta.hidden) return;
+                if (meta.hidden || ds.endLabel === false) return;
                 let j = ds.data.length - 1;
                 while (j >= 0 && ds.data[j] == null) j--;
                 if (j < 0) return;
