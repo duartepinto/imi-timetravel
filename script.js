@@ -598,7 +598,7 @@ class App {
         this.nationalRows = this.nationalData.years;
         this.lastNationalYear = Math.max(...this.nationalRows.map(r => r.year));
         this.targetYear = paymentYear(this.lastNationalYear);
-        this.metric = 'share';
+        this.metric = 'real';
         this.excludeSmall = true;
         this.charts = {};
 
